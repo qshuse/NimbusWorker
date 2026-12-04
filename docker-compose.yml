@@ -1,0 +1,80 @@
+# Nimbus RAG: LightRAG Server + Ollama (embedding) + worker Python
+# Dùng chung PostgreSQL / RabbitMQ / MinIO của stack Nimbus (../ChatBotAI) qua network "nimbus_default".
+#   1. cd ../ChatBotAI && docker compose up -d       (Nimbus phải chạy trước)
+#   2. cp lightrag/.env.example lightrag/.env         (điền GROQ API key)
+#   3. docker compose up -d --build
+name: nimbus-rag
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: nimbus-rag-ollama
+    restart: unless-stopped
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Tải embedding model 1 lần (bge-m3 ~1.2GB), xong thì thoát
+  ollama-init:
+    image: ollama/ollama:latest
+    container_name: nimbus-rag-ollama-init
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "pull", "bge-m3"]
+    restart: "no"
+
+  lightrag:
+    image: ghcr.io/hkuds/lightrag:v1.5.8
+    container_name: nimbus-rag-lightrag
+    restart: unless-stopped
+    depends_on:
+      ollama-init:
+        condition: service_completed_successfully
+    env_file: ./lightrag/.env
+    environment:
+      WORKING_DIR: /app/data/rag_storage
+      INPUT_DIR: /app/data/inputs
+      HOST: 0.0.0.0
+      PORT: "9621"
+    ports:
+      - "9621:9621"   # API + WebUI: http://localhost:9621
+    volumes:
+      - ./lightrag/data/rag_storage:/app/data/rag_storage
+      - ./lightrag/data/inputs:/app/data/inputs
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request;urllib.request.urlopen('http://localhost:9621/health',timeout=5)\""]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+
+  worker:
+    build: ./worker
+    image: nimbus-rag-worker:latest
+    container_name: nimbus-rag-worker
+    restart: unless-stopped
+    depends_on:
+      lightrag:
+        condition: service_healthy
+    env_file: ./worker/.env
+    # Chạy với uid/gid của user host để ghi được vào ./output (bản .md debug)
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      HOME: /tmp
+    volumes:
+      - ./output:/app/output
+
+networks:
+  default:
+    name: nimbus_default
+    external: true
+
+volumes:
+  ollama:
