@@ -73,4 +73,6 @@ cd ~/NimbusRAG
 docker compose up -d --build worker
 ```
 
+Trên server, dùng các env file đặt trong `/etc/django` bằng cách truyền `LIGHTRAG_ENV_FILE` và `WORKER_ENV_FILE` khi chạy Compose. Jenkinsfile trong repo này chỉ deploy LightRAG và worker; cấu hình ba pipeline xem `ChatBotAI/DEPLOYMENT.md`.
+
 Quy ước branch/commit xem trong [`CONTRIBUTING.md`](CONTRIBUTING.md).

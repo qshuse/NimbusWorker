@@ -37,7 +37,7 @@ services:
     depends_on:
       ollama-init:
         condition: service_completed_successfully
-    env_file: ./lightrag/.env
+    env_file: ${LIGHTRAG_ENV_FILE:-./lightrag/.env}
     environment:
       WORKING_DIR: /app/data/rag_storage
       INPUT_DIR: /app/data/inputs
@@ -63,7 +63,7 @@ services:
     depends_on:
       lightrag:
         condition: service_healthy
-    env_file: ./worker/.env
+    env_file: ${WORKER_ENV_FILE:-./worker/.env}
     # Chạy với uid/gid của user host để ghi được vào ./output (bản .md debug)
     user: "${UID:-1000}:${GID:-1000}"
     environment:
