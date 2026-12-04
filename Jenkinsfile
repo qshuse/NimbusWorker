@@ -33,6 +33,14 @@ pipeline {
           test -r "$SERVER_ENV_DIR/nimbusrag.lightrag.env"
           test -r "$SERVER_ENV_DIR/nimbusrag.worker.env"
           docker network inspect nimbus_default >/dev/null
+          if ! docker inspect --format '{{.State.Running}}' nimbus-rag-ollama | grep -qx true; then
+            echo "Ollama is not running. Install it separately with: docker compose -f docker-compose.ollama.yml up -d" >&2
+            exit 1
+          fi
+          if ! docker exec nimbus-rag-ollama ollama list | grep -q '^bge-m3:'; then
+            echo "The bge-m3 embedding model is missing from Ollama. Install it with docker-compose.ollama.yml first." >&2
+            exit 1
+          fi
         '''
       }
     }

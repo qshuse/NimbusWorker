@@ -1,0 +1,34 @@
+name: nimbus-rag
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: nimbus-rag-ollama
+    restart: unless-stopped
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Pull the embedding model once; subsequent runs reuse the persisted Ollama volume.
+  ollama-init:
+    image: ollama/ollama:latest
+    container_name: nimbus-rag-ollama-init
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "pull", "bge-m3"]
+    restart: "no"
+
+networks:
+  default:
+    name: nimbus_default
+    external: true
+
+volumes:
+  ollama:

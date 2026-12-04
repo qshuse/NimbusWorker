@@ -21,7 +21,8 @@ Chi tiết luồng nạp knowledge graph, xử lý lỗi và vận hành: [docs/
 
 ```
 NimbusRAG/
-├── docker-compose.yml        # ollama, lightrag, worker (dùng chung network nimbus_default)
+├── docker-compose.yml        # LightRAG, worker (dùng chung network nimbus_default)
+├── docker-compose.ollama.yml # Ollama + model embedding, cài riêng một lần
 ├── lightrag/
 │   ├── .env.example          # cấu hình LightRAG (LLM, embedding, Postgres storage)
 │   ├── .env                  # bản thật, KHÔNG commit
@@ -49,8 +50,12 @@ cd ../ChatBotAI && docker compose up -d          # Postgres (pgvector), RabbitMQ
 cd ../NimbusRAG
 cp lightrag/.env.example lightrag/.env            # điền LLM_BINDING_API_KEY = Groq API key
 cp worker/.env.example worker/.env
+docker compose -f docker-compose.ollama.yml up -d # Ollama + tải bge-m3 lần đầu
+docker compose -f docker-compose.ollama.yml logs -f ollama-init # chờ tải model xong
 docker compose up -d --build
 ```
+
+Jenkins chỉ build và triển khai LightRAG cùng worker qua `docker-compose.yml`; Ollama và model `bge-m3` được cài riêng bằng `docker-compose.ollama.yml`. `ollama-init` thoát với mã 0 sau khi model tải xong. Jenkins kiểm tra Ollama/model đã sẵn sàng trước khi deploy.
 
 - LightRAG API + WebUI: http://localhost:9621 (header `X-API-Key` = `LIGHTRAG_API_KEY`), Swagger: http://localhost:9621/docs
 - Đổi `LIGHTRAG_API_KEY` thì đổi ở **cả** `lightrag/.env` và `worker/.env`.
