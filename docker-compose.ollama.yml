@@ -13,7 +13,6 @@ services:
       timeout: 5s
       retries: 10
 
-  # Pull the embedding model once; subsequent runs reuse the persisted Ollama volume.
   ollama-init:
     image: ollama/ollama:latest
     container_name: nimbus-rag-ollama-init
