@@ -15,7 +15,6 @@ REQUIRED_FIELDS = ("file_id", "file_name", "bucket", "object_key")
 
 
 class FileProcessor:
-    """Xử lý file.uploaded (MinIO -> Markdown -> LightRAG) và file.deleted (gỡ khỏi LightRAG)."""
 
     def __init__(self, settings: Settings, storage: FileStorage, converter: MarkdownConverter, lightrag: LightRagClient):
         self._settings = settings
@@ -25,7 +24,6 @@ class FileProcessor:
 
     @staticmethod
     def file_source(event: dict) -> str:
-        # Duy nhất theo file_id -> 2 file trùng tên không đè nhau, message giao lại thì nhận ra đã có
         return f"{event['file_id']}_{event['file_name']}"
 
     def process(self, event: dict) -> None:
@@ -72,13 +70,11 @@ class FileProcessor:
         if deleted:
             log.info("Đã xóa document %s (%s) khỏi LightRAG", event["file_name"], event["file_id"])
         else:
-            # Xử lý idempotent: document chưa được ingest hoặc đã bị xóa trước đó.
             log.info("Document %s (%s) không còn trong LightRAG", event["file_name"], event["file_id"])
 
     def _save_debug_copy(self, event: dict, markdown: str) -> None:
         if not self._settings.markdown_output_dir:
             return
-        # Chỉ phục vụ debug: lỗi ghi file không được làm hỏng việc xử lý
         try:
             out_dir = Path(self._settings.markdown_output_dir)
             out_dir.mkdir(parents=True, exist_ok=True)
