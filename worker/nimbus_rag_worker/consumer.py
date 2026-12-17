@@ -16,21 +16,10 @@ log = logging.getLogger(__name__)
 
 
 class FileEventConsumer:
-    """
-    Consume upload/delete events trên queue `nimbus.file-uploaded` (Nimbus API khai báo quorum + DLQ).
-
-    - Message xử lý trong thread riêng -> convert file lớn không chặn heartbeat của RabbitMQ.
-    - Thành công: ack.
-    - PermanentError: nack(requeue=False) -> DLQ ngay.
-    - Lỗi khác: retry MAX_ATTEMPTS lần (backoff) rồi -> DLQ.
-    - DependencyUnavailableError (LightRAG/MinIO down, sai key...): chờ rồi requeue, KHÔNG đẩy vào DLQ.
-      (Không dùng requeue cho lỗi của message: RabbitMQ 4.x không tăng delivery-count khi requeue -> lặp vô hạn.)
-    """
 
     def __init__(self, settings: Settings, processor: FileProcessor):
         self._settings = settings
         self._processor = processor
-        # Chỉ một handler chạy tại một thời điểm để queue giữ thứ tự upload -> delete.
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="rag")
         self._stopping = threading.Event()
         self._connection: pika.BlockingConnection | None = None
@@ -44,7 +33,6 @@ class FileEventConsumer:
                 log.critical("RabbitMQ từ chối đăng nhập, kiểm tra RABBITMQ_URL")
                 self._stopping.wait(30)
             except pika.exceptions.ChannelClosedByBroker as ex:
-                # vd: queue chưa tồn tại (Nimbus API chưa khai báo)
                 log.warning("RabbitMQ đóng channel: %s. Thử lại sau 10s", ex)
                 self._stopping.wait(10)
             except pika.exceptions.AMQPError as ex:
@@ -67,7 +55,6 @@ class FileEventConsumer:
         params.client_properties = {"connection_name": "nimbus-rag-worker"}
         self._connection = pika.BlockingConnection(params)
         channel = self._connection.channel()
-        # passive=True: queue (quorum + DLX) do Nimbus API khai báo, worker không tự tạo để tránh lệch arguments
         channel.queue_declare(self._settings.rabbitmq_queue, passive=True)
         channel.basic_qos(prefetch_count=self._settings.rabbitmq_prefetch)
         channel.basic_consume(self._settings.rabbitmq_queue, self._on_message)
@@ -78,11 +65,9 @@ class FileEventConsumer:
             if self._connection.is_open:
                 self._connection.close()
 
-    # ---- chạy trên thread của pika ----
     def _on_message(self, channel: BlockingChannel, method, properties, body: bytes) -> None:
         self._executor.submit(self._handle, channel, method.delivery_tag, properties.message_id, body)
 
-    # ---- chạy trên worker thread ----
     def _handle(self, channel: BlockingChannel, delivery_tag: int, message_id: str | None, body: bytes) -> None:
         try:
             event = json.loads(body)
@@ -117,12 +102,11 @@ class FileEventConsumer:
         self._reply(channel, delivery_tag, ack=False, requeue=False)
 
     def _reply(self, channel: BlockingChannel, delivery_tag: int, ack: bool, requeue: bool = False) -> None:
-        """pika không thread-safe: ack/nack phải chạy trên thread của connection."""
         if ack:
             callback = functools.partial(channel.basic_ack, delivery_tag)
         else:
             callback = functools.partial(channel.basic_nack, delivery_tag, requeue=requeue)
         try:
             self._connection.add_callback_threadsafe(callback)
-        except Exception as ex:  # connection đã đóng -> broker tự giao lại message
+        except Exception as ex:
             log.warning("Không gửi được ack/nack cho delivery %s: %s", delivery_tag, ex)

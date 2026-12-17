@@ -8,12 +8,10 @@ from .errors import PermanentError
 
 log = logging.getLogger(__name__)
 
-# Đọc thẳng, không cần convert
 _PLAIN_TEXT = {".md", ".markdown", ".txt", ".log"}
 
 
 class MarkdownConverter:
-    """Chuyển file (pdf, docx, pptx, xlsx, html, csv, json, txt...) sang Markdown bằng MarkItDown."""
 
     def __init__(self):
         self._markitdown = MarkItDown(enable_plugins=False)
@@ -32,13 +30,11 @@ class MarkdownConverter:
 
         text = (text or "").strip()
         if not text:
-            # vd: PDF scan chỉ có ảnh -> cần OCR
             raise PermanentError(f"File {ext} không có nội dung text (có thể là ảnh/scan cần OCR)")
         return text
 
     @staticmethod
     def with_metadata_header(markdown: str, event: dict) -> str:
-        """Thêm đầu trang mô tả nguồn để câu trả lời RAG trích dẫn được file gốc."""
         lines = [f"# {event['file_name']}", ""]
         meta = [f"Tên file: {event['file_name']}", f"File ID: {event['file_id']}"]
         if event.get("ref_name") and event.get("ref_key"):

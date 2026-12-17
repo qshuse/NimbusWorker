@@ -12,7 +12,6 @@ log = logging.getLogger(__name__)
 
 
 class FileStorage:
-    """Tải file từ MinIO theo bucket + object_key trong message."""
 
     def __init__(self, settings: Settings):
         self._settings = settings
@@ -34,7 +33,6 @@ class FileStorage:
             return destination.stat().st_size
         except S3Error as ex:
             if ex.code in {"NoSuchKey", "NoSuchBucket"}:
-                # File đã bị xoá khỏi MinIO -> không thể xử lý
                 raise PermanentError(f"Không tìm thấy {bucket}/{object_key} trên MinIO") from ex
             if ex.code in {"AccessDenied", "InvalidAccessKeyId", "SignatureDoesNotMatch"}:
                 raise DependencyUnavailableError(f"MinIO từ chối truy cập ({ex.code}), kiểm tra credential") from ex

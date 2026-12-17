@@ -18,7 +18,6 @@ class InsertResult:
 
 
 class LightRagClient:
-    """Gọi LightRAG REST API để nạp và xóa document."""
 
     def __init__(self, settings: Settings):
         headers = {"X-API-Key": settings.lightrag_api_key} if settings.lightrag_api_key else {}
@@ -53,19 +52,16 @@ class LightRagClient:
                 raise TransientError(f"LightRAG từ chối: {body.get('message')}")
             return InsertResult(track_id=body.get("track_id"))
         if status == 409 and detail.startswith(_ALREADY_EXISTS):
-            # Message giao lại (at-least-once) -> tài liệu đã có, coi như thành công
             return InsertResult(track_id=None, already_exists=True)
         if status in (401, 403):
             raise DependencyUnavailableError(f"LightRAG từ chối xác thực ({status}), kiểm tra LIGHTRAG_API_KEY")
         if status in (409, 429, 502, 503, 504):
-            # 409: pipeline đang scan/xoá; 429: rate limit; 5xx: server chưa sẵn sàng
             raise DependencyUnavailableError(f"LightRAG tạm thời không nhận ({status}): {detail}")
         if status in (400, 413, 422):
             raise PermanentError(f"LightRAG không chấp nhận tài liệu ({status}): {detail}")
         raise TransientError(f"LightRAG lỗi {status}: {detail}")
 
     def delete_document_by_file_source(self, file_source: str) -> bool:
-        """Tìm doc_id theo file_source rồi gỡ document khỏi LightRAG; không thấy thì coi như đã xóa."""
         page = 1
         page_size = 50
 
@@ -98,7 +94,7 @@ class LightRagClient:
                 except httpx.TransportError as ex:
                     raise DependencyUnavailableError(f"Không kết nối được LightRAG: {ex}") from ex
                 if deleted.status_code == 404:
-                    return True  # document đã được xóa trước đó
+                    return True
                 self._raise_for_delete_response(deleted, "xóa document")
                 body = deleted.json() if deleted.content else {}
                 if isinstance(body, dict) and body.get("status") == "failure":
