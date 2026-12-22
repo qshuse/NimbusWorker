@@ -30,7 +30,7 @@ cp lightrag/.env.example lightrag/.env
 cp worker/.env.example worker/.env
 ```
 
-Đặt cùng giá trị `LIGHTRAG_API_KEY` trong hai file. LightRAG cần LLM API key; worker cần URL/credential RabbitMQ, MinIO và LightRAG. Không commit `.env`, dữ liệu `lightrag/data/` hoặc `output/`.
+Đặt cùng giá trị `LIGHTRAG_API_KEY` trong hai file. LightRAG dùng Ollama nội bộ cho LLM (`qwen3.5:4b`) và embedding (`bge-m3`); worker cần URL/credential RabbitMQ, MinIO và LightRAG. Không commit `.env`, dữ liệu `lightrag/data/` hoặc `output/`.
 
 ## Build và chạy
 
