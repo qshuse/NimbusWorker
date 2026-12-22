@@ -20,7 +20,7 @@ flowchart LR
     W -->|"6. MarkItDown → Markdown"| W
     W -->|"7. POST /documents/text"| LR["LightRAG Server"]
     LR -->|8. embedding| OL["Ollama<br/>bge-m3"]
-    LR -->|9. trích thực thể/quan hệ| LLM["LLM<br/>(Groq / DeepSeek / Gemini / Ollama)"]
+    LR -->|9. trích thực thể/quan hệ| LLM["Ollama<br/>qwen3.5:4b"]
     LR -->|10. lưu| PGR[("PostgreSQL<br/>DB lightrag (pgvector)")]
 ```
 
@@ -31,7 +31,7 @@ flowchart LR
 | RabbitMQ | Chuyển event `file.uploaded` / `file.deleted` | `nimbus-rabbitmq` – 5672, 15672 (UI) |
 | Worker | Tải file → Markdown → gửi LightRAG | `NimbusRAG/worker` – container `nimbus-rag-worker` |
 | LightRAG Server | Chunk, embedding, trích xuất graph, truy vấn | `nimbus-rag-lightrag` – port 9621 |
-| Ollama | Embedding `bge-m3` (1024 chiều) | `nimbus-rag-ollama` |
+| Ollama | Embedding `bge-m3` (1024 chiều), LLM `qwen3.5:4b` | `nimbus-rag-ollama` |
 | PostgreSQL | `NimbusDb` (Nimbus) + `lightrag` (LightRAG, pgvector) | `nimbus-postgres` – 5432 |
 
 ---
@@ -196,11 +196,11 @@ Tài liệu `failed` giữ nguyên `error_msg`; xử lý lại bằng `POST /doc
 
 | Nhóm | Biến | Giá trị hiện tại | Ghi chú |
 |---|---|---|---|
-| LLM | `LLM_BINDING`, `LLM_BINDING_HOST`, `LLM_MODEL` | `openai`, Groq, `openai/gpt-oss-120b` | Đổi nhà cung cấp chỉ cần sửa các biến này |
-| | `MAX_ASYNC_LLM`, `MAX_PARALLEL_INSERT` | `1`, `1` | Thấp vì Groq free tier 8.000 TPM |
+| LLM | `LLM_BINDING`, `LLM_BINDING_HOST`, `LLM_MODEL` | `ollama`, `http://ollama:11434`, `qwen3.5:4b` | `OLLAMA_LLM_NUM_CTX=32768`; chạy nội bộ, không gửi tài liệu ra ngoài |
+| | `MAX_ASYNC_LLM`, `MAX_PARALLEL_INSERT` | `1`, `1` | Thấp để model local không quá tải |
 | Embedding | `EMBEDDING_BINDING`, `EMBEDDING_MODEL`, `EMBEDDING_DIM` | `ollama`, `bge-m3:latest`, `1024` | Đổi = nạp lại toàn bộ |
 | | `EMBEDDING_TIMEOUT`, `EMBEDDING_FUNC_MAX_ASYNC`, `EMBEDDING_BATCH_NUM` | `180`, `2`, `8` | Cho embedding chạy CPU trong VM |
-| Truy vấn | `MAX_TOTAL_TOKENS`, `MAX_ENTITY_TOKENS`, `MAX_RELATION_TOKENS`, `TOP_K`, `CHUNK_TOP_K` | `4000`, `1200`, `1200`, `15`, `5` | Hạ để vừa Groq free tier; mặc định LightRAG: `30000`, `6000`, `8000`, `40`, `20` |
+| Truy vấn | `MAX_TOTAL_TOKENS`, `MAX_ENTITY_TOKENS`, `MAX_RELATION_TOKENS`, `TOP_K`, `CHUNK_TOP_K` | `4000`, `1200`, `1200`, `15`, `5` | Hạ để vừa context của model local; mặc định LightRAG: `30000`, `6000`, `8000`, `40`, `20` |
 | Storage | `LIGHTRAG_*_STORAGE` | `PGKVStorage`, `PGVectorStorage`, `PGTableGraphStorage`, `PGDocStatusStorage` | DB `lightrag` |
 | | `WORKSPACE` | `nimbus` | Tách dữ liệu theo workspace |
 | Bảo mật | `LIGHTRAG_API_KEY`, `AUTH_ACCOUNTS`, `TOKEN_SECRET` | — | API key cho worker / proxy; tài khoản cho WebUI |
@@ -213,8 +213,7 @@ Worker: `NimbusRAG/worker/.env` (`RABBITMQ_*`, `MINIO_*`, `LIGHTRAG_URL`, `LIGHT
 
 | Vấn đề | Nguyên nhân | Hướng giải quyết |
 |---|---|---|
-| Tài liệu nhiều chunk `failed` với `429` | Groq free: 8.000 token/phút, mỗi chunk ~5–6K token | Ollama trên máy thật (RTX 3050), Groq trả phí, DeepSeek, Gemini Flash |
-| Hỏi đáp `413` khi ngữ cảnh lớn | Request > 8.000 token bị Groq từ chối | Đã hạ `MAX_TOTAL_TOKENS=4000`; đổi LLM rồi trả về mặc định |
+| Trích thực thể chậm với tài liệu dài | `qwen3.5:4b` chạy trên Ollama nội bộ, `MAX_ASYNC_LLM=1` | Chạy Ollama trên GPU, tăng `MAX_ASYNC_LLM` |
 | Embedding timeout với tài liệu dài | bge-m3 chạy CPU trong VM | Đã giảm song song/batch, tăng timeout; tốt nhất chuyển Ollama sang GPU |
 | PDF scan (ảnh) vào DLQ | MarkItDown không OCR | Thêm bước OCR (vd docling/tesseract) trong `converter.py` |
 

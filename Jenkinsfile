@@ -37,10 +37,12 @@ pipeline {
             echo "Ollama is not running. Install it separately with: docker compose -f docker-compose.ollama.yml up -d" >&2
             exit 1
           fi
-          if ! docker exec nimbus-rag-ollama ollama list | grep -q '^bge-m3:'; then
-            echo "The bge-m3 embedding model is missing from Ollama. Install it with docker-compose.ollama.yml first." >&2
-            exit 1
-          fi
+          for model in bge-m3 qwen3.5:4b; do
+            if ! docker exec nimbus-rag-ollama ollama list | grep -q "^$model"; then
+              echo "The $model model is missing from Ollama. Install it with docker-compose.ollama.yml first." >&2
+              exit 1
+            fi
+          done
         '''
       }
     }

@@ -10,7 +10,7 @@ Nimbus API ──outbox──► RabbitMQ nimbus.files ──file.uploaded / fil
                                                 │ 2. convert:   MarkItDown → Markdown (+ đầu trang nguồn)
                          │ 3. gửi:       POST LightRAG /documents/text
                                                 ▼
-                         LightRAG Server ──LLM: Groq──┐
+                         LightRAG Server ──LLM: Ollama qwen3.5:4b
                                          ──Embedding: Ollama bge-m3 (1024d)
                                          ──Storage: PostgreSQL "lightrag" (pgvector)
 ```
@@ -22,7 +22,7 @@ Chi tiết luồng nạp knowledge graph, xử lý lỗi và vận hành: [docs/
 ```
 NimbusRAG/
 ├── docker-compose.yml        # LightRAG, worker (dùng chung network nimbus_default)
-├── docker-compose.ollama.yml # Ollama + model embedding, cài riêng một lần
+├── docker-compose.ollama.yml # Ollama + model LLM và embedding, cài riêng một lần
 ├── lightrag/
 │   ├── .env.example          # cấu hình LightRAG (LLM, embedding, Postgres storage)
 │   ├── .env                  # bản thật, KHÔNG commit
@@ -48,18 +48,18 @@ NimbusRAG/
 ```bash
 cd ../ChatBotAI && docker compose up -d          # Postgres (pgvector), RabbitMQ, MinIO, Nimbus API
 cd ../NimbusRAG
-cp lightrag/.env.example lightrag/.env            # điền LLM_BINDING_API_KEY = Groq API key
+cp lightrag/.env.example lightrag/.env
 cp worker/.env.example worker/.env
-docker compose -f docker-compose.ollama.yml up -d # Ollama + tải bge-m3 lần đầu
+docker compose -f docker-compose.ollama.yml up -d # Ollama + tải bge-m3 và qwen3.5:4b lần đầu
 docker compose -f docker-compose.ollama.yml logs -f ollama-init # chờ tải model xong
 docker compose up -d --build
 ```
 
-Jenkins chỉ build và triển khai LightRAG cùng worker qua `docker-compose.yml`; Ollama và model `bge-m3` được cài riêng bằng `docker-compose.ollama.yml`. `ollama-init` thoát với mã 0 sau khi model tải xong. Jenkins kiểm tra Ollama/model đã sẵn sàng trước khi deploy.
+Jenkins chỉ build và triển khai LightRAG cùng worker qua `docker-compose.yml`; Ollama cùng model `bge-m3` và `qwen3.5:4b` được cài riêng bằng `docker-compose.ollama.yml`. `ollama-init` thoát với mã 0 sau khi model tải xong. Jenkins kiểm tra Ollama/model đã sẵn sàng trước khi deploy.
 
 - LightRAG API + WebUI: http://localhost:9621 (header `X-API-Key` = `LIGHTRAG_API_KEY`), Swagger: http://localhost:9621/docs
 - Đổi `LIGHTRAG_API_KEY` thì đổi ở **cả** `lightrag/.env` và `worker/.env`.
-- Sau khi điền Groq key, xử lý lại các tài liệu lỗi: `curl -X POST -H "X-API-Key: <key>" http://localhost:9621/documents/reprocess_failed`
+- Xử lý lại các tài liệu lỗi: `curl -X POST -H "X-API-Key: <key>" http://localhost:9621/documents/reprocess_failed`
 
 ## Xử lý lỗi của worker
 
@@ -75,6 +75,6 @@ Jenkins chỉ build và triển khai LightRAG cùng worker qua `docker-compose.y
 ## Lưu ý
 
 - **Embedding cố định**: bảng vector có tên theo model + số chiều (`..._bge_m3_latest_1024d`). Đổi embedding model thì phải index lại toàn bộ.
-- **Groq**: giới hạn token/phút → `MAX_ASYNC_LLM=2`. Model cần context ≥ 32K.
+- **LLM**: LightRAG trích thực thể bằng `qwen3.5:4b` chạy trên Ollama nội bộ, không gửi tài liệu ra dịch vụ bên ngoài. Model cần context ≥ 32K (`OLLAMA_LLM_NUM_CTX=32768`).
 - **MinIO**: nên tạo user chỉ đọc bucket `nimbus` cho worker thay vì `minioadmin`.
 - Định dạng hỗ trợ (MarkItDown): pdf, docx, pptx, xlsx, xls, html, csv, json, xml, txt, md... PDF scan (ảnh) cần OCR, hiện vào DLQ.
